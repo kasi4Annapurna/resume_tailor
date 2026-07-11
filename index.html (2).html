@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SleepApply – Auto Job Applier</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=IBM+Plex+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+        :root {
+            --bg: #050505;
+            --surface: #0a0a0a;
+            --surface-2: #121212;
+            --border: #27272a;
+            --primary: #10b981;
+            --secondary: #06b6d4;
+            --text: #f9fafb;
+            --text-dim: #9ca3af;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'IBM Plex Sans', sans-serif;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .font-display { font-family: 'Outfit', sans-serif; letter-spacing: -0.02em; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        @keyframes pulse {
+            0%,100% { box-shadow: 0 0 0 0 rgba(16,185,129,0.55); }
+            50% { box-shadow: 0 0 0 8px rgba(16,185,129,0); }
+        }
+        .pulse-dot { animation: pulse 1.6s ease-out infinite; }
+        
+        @keyframes rowIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: none; }
+        }
+        .row-in { animation: rowIn 320ms ease-out both; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #262629; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3a3a3f; }
+        
+        .glass {
+            background: rgba(10, 10, 10, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(39, 39, 42, 0.6);
+        }
+        .hover-glow:hover {
+            border-color: rgba(16,185,129,0.4);
+            transform: translateY(-1px);
+            transition: all 220ms ease;
+        }
+        ::selection { background: rgba(16,185,129,0.3); color: #fff; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="max-w-7xl mx-auto">
+    <!-- HEADER -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-[#27272a] pb-4 mb-6">
+        <div>
+            <h1 class="text-3xl font-display font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+                SleepApply
+            </h1>
+            <p class="text-sm text-[#9ca3af] mt-0.5">Autonomous job agent • works while you sleep</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2 text-sm">
+                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-[#52525b]"></span>
+                <span id="statusText" class="text-[#9ca3af] text-xs">OFFLINE</span>
+            </div>
+            <button onclick="toggleAutopilot()" id="autopilotBtn" class="px-4 py-2 rounded text-sm font-medium bg-[#27272a] hover:bg-[#3a3a3f] transition-all">
+                ▶️ Start Autopilot
+            </button>
+            <button onclick="scrapeJobs()" class="px-4 py-2 rounded text-sm font-medium bg-[#27272a] hover:bg-[#3a3a3f] transition-all">
+                🔍 Scrape Jobs
+            </button>
+            <button onclick="seedData()" class="px-4 py-2 rounded text-sm font-medium bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 transition-all">
+                📥 Load Demo
+            </button>
+        </div>
+    </header>
+
+    <!-- STATS -->
+    <div id="statsGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6">
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statTotal" class="text-2xl font-bold text-emerald-400">0</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">Total Jobs</div>
+        </div>
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statScored" class="text-2xl font-bold text-cyan-400">0</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">Scored</div>
+        </div>
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statQueued" class="text-2xl font-bold text-yellow-400">0</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">Queued</div>
+        </div>
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statApplied" class="text-2xl font-bold text-emerald-300">0</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">Applied</div>
+        </div>
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statHighMatch" class="text-2xl font-bold text-purple-400">0</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">70%+ Match</div>
+        </div>
+        <div class="glass rounded-lg p-3 text-center">
+            <div id="statAvgScore" class="text-2xl font-bold text-blue-400">0%</div>
+            <div class="text-[10px] text-[#9ca3af] uppercase tracking-wider">Avg Score</div>
+        </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="glass rounded-lg p-4 mb-6">
+        <div class="flex flex-wrap justify-between items-start gap-3">
+            <div>
+                <h2 id="profileName" class="text-xl font-bold">Alex Rivera</h2>
+                <p id="profileHeadline" class="text-[#9ca3af] text-sm">Senior Full-Stack Engineer • Python + React + LLMs</p>
+                <div id="profileSkills" class="flex flex-wrap gap-1.5 mt-2">
+                    <span class="text-xs bg-[#27272a] px-2.5 py-1 rounded">python</span>
+                    <span class="text-xs bg-[#27272a] px-2.5 py-1 rounded">react</span>
+                    <span class="text-xs bg-[#27272a] px-2.5 py-1 rounded">typescript</span>
+                    <span class="text-xs bg-[#27272a] px-2.5 py-1 rounded">fastapi</span>
+                </div>
+            </div>
+            <div class="text-right text-sm text-[#9ca3af]">
+                <div id="profileExp">7 years experience</div>
+                <div id="profileLoc">📍 Remote (US)</div>
+                <div id="profileSalary">💰 $140,000</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JOBS TABLE -->
+    <div class="glass rounded-lg overflow-hidden mb-6">
+        <div class="px-4 py-3 border-b border-[#1c1c1f] flex justify-between items-center">
+            <h3 class="font-semibold text-sm">📋 Jobs (<span id="jobCount">0</span>)</h3>
+            <div class="flex gap-3 text-[10px] text-[#9ca3af] uppercase tracking-wider">
+                <span>🟢 Scored</span>
+                <span>🟡 Queued</span>
+                <span>✅ Applied</span>
+            </div>
+        </div>
+        <div id="jobsContainer" class="max-h-[420px] overflow-y-auto">
+            <table class="w-full text-sm">
+                <thead class="sticky top-0 bg-[#0a0a0a] border-b border-[#1c1c1f]">
+                    <tr class="text-left text-[#9ca3af] text-xs uppercase tracking-wider">
+                        <th class="px-4 py-2.5">Score</th>
+                        <th class="px-4 py-2.5">Title</th>
+                        <th class="px-4 py-2.5 hidden sm:table-cell">Company</th>
+                        <th class="px-4 py-2.5 hidden md:table-cell">Status</th>
+                        <th class="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="jobsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ACTIVITY LOG -->
+    <div class="glass rounded-lg p-4">
+        <h3 class="text-sm font-mono text-[#9ca3af] mb-2">📡 Activity Log</h3>
+        <div id="activityLog" class="max-h-[150px] overflow-y-auto font-mono text-xs space-y-1"></div>
+    </div>
+
+    <div class="mt-4 text-center text-[10px] text-[#52525b] font-mono tracking-wider">
+        SleepApply v1.0 • AI-powered autonomous job agent • 100% free
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    //  DATA STORE (localStorage persists across page reloads)
+    // ============================================================
+    let jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
+    let activity = JSON.parse(localStorage.getItem('activity') || '[]');
+    let autopilotEnabled = JSON.parse(localStorage.getItem('autopilot') || 'false');
+    let appliedToday = parseInt(localStorage.getItem('appliedToday') || '0');
+
+    // Demo profile
+    const profile = {
+        full_name: "Alex Rivera",
+        headline: "Senior Full-Stack Engineer • Python + React + LLMs",
+        location: "Remote (US)",
+        skills: ["python", "react", "typescript", "fastapi", "postgres", "aws", "llm", "kubernetes"],
+        experience_years: 7,
+        min_salary: 140000,
+        resume_bullets: [
+            "Led migration of monolith to microservices, cutting p95 latency by 42%.",
+            "Built LLM-powered internal tools saving 120 engineering hours/month.",
+            "Owned React design system used across 14 internal products.",
+            "Shipped billing infrastructure processing $8M+ ARR with zero downtime."
+        ]
+    };
+
+    // ============================================================
+    //  MOCK DATA
+    // ============================================================
+    const MOCK_JOBS = [
+        { id: '1', title: 'Senior Full-Stack Engineer', company: 'Nebula Labs', location: 'Remote (US)', salary: '$160k-$210k', tags: ['react','typescript','postgres','aws'], description: 'Building autonomous developer tooling.', score: 92, status: 'scored', matched_skills: ['react','typescript','postgres','aws'] },
+        { id: '2', title: 'Backend Engineer, Platform', company: 'Orbit AI', location: 'Remote (Global)', salary: '$140k-$180k', tags: ['python','fastapi','kubernetes','postgres'], description: 'Scalable Python services for AI inference.', score: 88, status: 'scored', matched_skills: ['python','fastapi','postgres'] },
+        { id: '3', title: 'Staff Machine Learning Engineer', company: 'Deepcurrent', location: 'SF / Remote', salary: '$220k-$310k', tags: ['python','pytorch','llm','distributed'], description: 'LLM fine-tuning pipelines.', score: 76, status: 'scored', matched_skills: ['python','llm'] },
+        { id: '4', title: 'Full Stack Developer', company: 'Brightloop', location: 'Remote', salary: '$120k-$150k', tags: ['react','python','django','aws'], description: 'Ship fast, own features end-to-end.', score: 65, status: 'scored', matched_skills: ['react','python'] },
+        { id: '5', title: 'Founding Engineer', company: 'Vellum (YC S23)', location: 'SF / Remote', salary: '$150k-$200k + equity', tags: ['typescript','react','postgres','llm'], description: 'YC LLM ops startup.', score: 71, status: 'queued', matched_skills: ['react','typescript','llm'] },
+        { id: '6', title: 'DevOps Engineer', company: 'Coreflow', location: 'Remote (EU)', salary: '€90k-€120k', tags: ['kubernetes','terraform','gcp','ci/cd'], description: 'Multi-cloud fintech infra.', score: 45, status: 'scored', matched_skills: [] },
+        { id: '7', title: 'AI Product Engineer', company: 'Sonnet (YC W24)', location: 'Remote', salary: '$130k-$180k + equity', tags: ['python','react','openai','prompt-engineering'], description: 'AI-native product surfaces.', score: 83, status: 'applied', matched_skills: ['python','react'] },
+    ];
+
+    const MOCK_ACTIVITY = [
+        { ts: new Date().toISOString(), level: 'success', tag: 'system', message: 'SleepApply initialized' },
+        { ts: new Date(Date.now() - 300000).toISOString(), level: 'ai', tag: 'scorer', message: '[92%] Senior Full-Stack Engineer @ Nebula Labs' },
+        { ts: new Date(Date.now() - 600000).toISOString(), level: 'info', tag: 'scraper', message: 'RemoteOK returned 7 jobs' },
+        { ts: new Date(Date.now() - 1200000).toISOString(), level: 'success', tag: 'applier', message: '✅ Applied to Sonnet (YC W24)' },
+    ];
+
+    // ============================================================
+    //  CORE FUNCTIONS
+    // ============================================================
+    function saveState() {
+        localStorage.setItem('jobs', JSON.stringify(jobs));
+        localStorage.setItem('activity', JSON.stringify(activity));
+        localStorage.setItem('autopilot', JSON.stringify(autopilotEnabled));
+        localStorage.setItem('appliedToday', String(appliedToday));
+    }
+
+    function addActivity(message, tag = 'system', level = 'info') {
+        activity.unshift({ ts: new Date().toISOString(), level, tag, message });
+        if (activity.length > 100) activity.pop();
+        saveState();
+        renderActivity();
+    }
+
+    function getStats() {
+        const total = jobs.length;
+        const scored = jobs.filter(j => j.status === 'scored').length;
+        const queued = jobs.filter(j => j.status === 'queued').length;
+        const applied = jobs.filter(j => j.status === 'applied').length;
+        const highMatch = jobs.filter(j => (j.score || 0) >= 70).length;
+        const scores = jobs.map(j => j.score || 0).filter(s => s > 0);
+        const avg = scores.length ? Math.round(scores.reduce((a,b) => a+b, 0) / scores.length) : 0;
+        return { total, scored, queued, applied, highMatch, avgScore: avg };
+    }
+
+    function renderStats() {
+        const s = getStats();
+        document.getElementById('statTotal').textContent = s.total;
+        document.getElementById('statScored').textContent = s.scored;
+        document.getElementById('statQueued').textContent = s.queued;
+        document.getElementById('statApplied').textContent = s.applied;
+        document.getElementById('statHighMatch').textContent = s.highMatch;
+        document.getElementById('statAvgScore').textContent = s.avgScore + '%';
+    }
+
+    function renderJobs() {
+        const tbody = document.getElementById('jobsBody');
+        document.getElementById('jobCount').textContent = jobs.length;
+        if (!jobs.length) {
+            tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-[#52525b] text-sm">No jobs yet. Click "Scrape Jobs" to find opportunities.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = jobs.slice(0, 50).map((job, i) => `
+            <tr class="border-b border-[#1c1c1f] hover:bg-[#121212] transition-all ${i < 5 ? 'row-in' : ''}" style="animation-delay: ${i * 30}ms">
+                <td class="px-4 py-3">
+                    <span class="font-mono font-bold ${(job.score || 0) >= 70 ? 'text-emerald-400' : (job.score || 0) >= 50 ? 'text-yellow-400' : 'text-[#52525b]'}">
+                        ${job.score || '-'}%
+                    </span>
+                </td>
+                <td class="px-4 py-3 font-medium text-sm">${job.title}</td>
+                <td class="px-4 py-3 text-[#9ca3af] text-sm hidden sm:table-cell">${job.company}</td>
+                <td class="px-4 py-3 hidden md:table-cell">
+                    <span class="text-xs px-2 py-1 rounded ${job.status === 'applied' ? 'bg-emerald-900/30 text-emerald-400' : job.status === 'queued' ? 'bg-yellow-900/30 text-yellow-400' : job.status === 'scored' ? 'bg-blue-900/30 text-blue-400' : 'bg-[#27272a] text-[#9ca3af]'}">
+                        ${job.status}
+                    </span>
+                </td>
+                <td class="px-4 py-3 text-right">
+                    <div class="flex justify-end gap-2 flex-wrap">
+                        ${job.status !== 'applied' && job.status !== 'queued' ? `<button onclick="tailorJob('${job.id}')" class="text-xs text-cyan-400 hover:text-cyan-300 transition">✏️ Tailor</button>` : ''}
+                        ${job.status === 'queued' ? `<button onclick="applyJob('${job.id}')" class="text-xs text-emerald-400 hover:text-emerald-300 transition">✅ Apply</button>` : ''}
+                        ${job.status === 'scored' ? `<button onclick="tailorJob('${job.id}')" class="text-xs text-blue-400 hover:text-blue-300 transition">🎯 Queue</button>` : ''}
+                        ${job.status !== 'applied' ? `<button onclick="skipJob('${job.id}')" class="text-xs text-[#52525b] hover:text-red-400 transition">✕</button>` : ''}
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function renderActivity() {
+        const log = document.getElementById('activityLog');
+        log.innerHTML = activity.slice(0, 30).map(a => `
+            <div class="flex gap-2 ${a.level === 'success' ? 'text-emerald-400' : a.level === 'ai' ? 'text-cyan-400' : a.level === 'warn' ? 'text-yellow-400' : 'text-[#9ca3af]'}">
+                <span class="text-[#52525b]">${new Date(a.ts).toLocaleTimeString()}</span>
+                <span class="text-[#52525b]">[${a.tag}]</span>
+                <span>${a.message}</span>
+            </div>
+        `).join('');
+    }
+
+    function renderAll() {
+        renderStats();
+        renderJobs();
+        renderActivity();
+        document.getElementById('statusText').textContent = autopilotEnabled ? 'AUTOPILOT ON' : 'OFFLINE';
+        document.getElementById('statusDot').className = `w-2.5 h-2.5 rounded-full ${autopilotEnabled ? 'bg-emerald-500 pulse-dot' : 'bg-[#52525b]'}`;
+        document.getElementById('autopilotBtn').textContent = autopilotEnabled ? '⏹ Stop Autopilot' : '▶️ Start Autopilot';
+        document.getElementById('autopilotBtn').className = `px-4 py-2 rounded text-sm font-medium transition-all ${autopilotEnabled ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#27272a] hover:bg-[#3a3a3f]'}`;
+    }
+
+    // ============================================================
+    //  ACTIONS
+    // ============================================================
+    function seedData() {
+        if (jobs.length > 0 && !confirm('This will replace your current data. Continue?')) return;
+        jobs = JSON.parse(JSON.stringify(MOCK_JOBS));
+        activity = JSON.parse(JSON.stringify(MOCK_ACTIVITY));
+        saveState();
+        addActivity('Demo data loaded', 'system', 'success');
+        renderAll();
+    }
+
+    function scrapeJobs() {
+        addActivity('Scraping jobs from RemoteOK...', 'scraper', 'info');
+        // Simulate scraping with delay
+        setTimeout(() => {
+            const newJobs = [
+                { id: 's' + Date.now() + '1', title: 'Senior React Developer', company: 'TechVault', location: 'Remote', salary: '$150k-$190k', tags: ['react','nextjs','tailwind'], description: 'Build next-gen web apps.', score: 78, status: 'scored', matched_skills: ['react'] },
+                { id: 's' + Date.now() + '2', title: 'Python Backend Lead', company: 'DataFlow', location: 'Remote (US)', salary: '$160k-$200k', tags: ['python','fastapi','sqlalchemy','postgres'], description: 'Lead backend team for data platform.', score: 85, status: 'scored', matched_skills: ['python','fastapi','postgres'] },
+                { id: 's' + Date.now() + '3', title: 'Machine Learning Engineer', company: 'NeuralCore', location: 'SF / Remote', salary: '$180k-$230k', tags: ['python','pytorch','tensorflow','llm'], description: 'Train and deploy LLMs at scale.', score: 72, status: 'scored', matched_skills: ['python','llm'] },
+            ];
+            // Avoid duplicates
+            const existingIds = new Set(jobs.map(j => j.id));
+            const added = newJobs.filter(j => !existingIds.has(j.id));
+            jobs = [...jobs, ...added];
+            saveState();
+            addActivity(`Scraped ${added.length} new jobs`, 'scraper', 'success');
+            renderAll();
+        }, 800);
+    }
+
+    function tailorJob(jobId) {
+        const job = jobs.find(j => j.id === jobId);
+        if (!job) return;
+        addActivity(`AI tailoring resume for ${job.title} @ ${job.company}`, 'tailor', 'ai');
+        setTimeout(() => {
+            job.status = 'queued';
+            job.tailored_bullets = profile.resume_bullets.map(b => ({
+                original: b,
+                rewritten: b.replace(/(built|led|owned|shipped)/i, (m) => {
+                    const replacements = { 'built': 'Architected', 'led': 'Spearheaded', 'owned': 'Drove', 'shipped': 'Delivered' };
+                    return replacements[m.toLowerCase()] || m;
+                })
+            }));
+            job.cover_letter = `Dear ${job.company} team,\n\nI'm excited about the ${job.title} role. With ${profile.experience_years} years of experience in ${profile.skills.slice(0,3).join(', ')}, I'm confident I can make an immediate impact.\n\nI look forward to discussing how I can contribute to your team.\n\nBest,\n${profile.full_name}`;
+            saveState();
+            addActivity(`Resume tailored for ${job.company}`, 'tailor', 'success');
+            renderAll();
+        }, 600);
+    }
+
+    function applyJob(jobId) {
+        const job = jobs.find(j => j.id === jobId);
+        if (!job) return;
+        if (appliedToday >= 25) {
+            addActivity('Daily application limit reached (25)', 'applier', 'warn');
+            return;
+        }
+        job.status = 'applied';
+        job.applied_at = new Date().toISOString();
+        appliedToday++;
+        saveState();
+        addActivity(`✅ Applied to ${job.title} @ ${job.company}`, 'applier', 'success');
+        renderAll();
+    }
+
+    function skipJob(jobId) {
+        const job = jobs.find(j => j.id === jobId);
+        if (!job) return;
+        job.status = 'skipped';
+        saveState();
+        addActivity(`Skipped ${job.title} @ ${job.company}`, 'applier', 'warn');
+        renderAll();
+    }
+
+    function toggleAutopilot() {
+        autopilotEnabled = !autopilotEnabled;
+        saveState();
+        addActivity(`Autopilot ${autopilotEnabled ? 'ENGAGED' : 'DISENGAGED'}`, 'autopilot', autopilotEnabled ? 'success' : 'warn');
+        renderAll();
+        if (autopilotEnabled) {
+            // Auto-scrape every 30 seconds when autopilot is on (demo mode)
+            if (window._autopilotInterval) clearInterval(window._autopilotInterval);
+            window._autopilotInterval = setInterval(() => {
+                if (autopilotEnabled) {
+                    scrapeJobs();
+                }
+            }, 30000);
+            // First scrape immediately
+            setTimeout(scrapeJobs, 1000);
+        } else {
+            if (window._autopilotInterval) {
+                clearInterval(window._autopilotInterval);
+                window._autopilotInterval = null;
+            }
+        }
+    }
+
+    // ============================================================
+    //  LOCAL STORAGE SAVER (auto-save every 5 seconds)
+    // ============================================================
+    setInterval(saveState, 5000);
+
+    // ============================================================
+    //  INIT
+    // ============================================================
+    renderAll();
+    addActivity('🚀 SleepApply ready — click "Scrape Jobs" to start', 'system', 'success');
+
+    // If autopilot was enabled before, restart it
+    if (autopilotEnabled) {
+        setTimeout(toggleAutopilot, 100);
+    }
+
+    console.log('💤 SleepApply loaded — your autonomous job agent!');
+    console.log('📊 Jobs:', jobs.length, '| Applied today:', appliedToday);
+</script>
+</body>
+</html>
